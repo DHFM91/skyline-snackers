@@ -643,6 +643,7 @@ const Game = {
     }
     // final: the board
     this.text('WORLD TOP 10' + (Leaderboard.offline ? '  (OFFLINE — LAST KNOWN)' : ''), W / 2, 134, 18, '#7dffb0', 'center', 4);
+    if (Leaderboard.tooSoon && !Leaderboard.offline) this.text('SCORE NOT SAVED — TOO SOON AFTER YOUR LAST ONE', W / 2, 112, 11, '#ffb347', 'center', 3);
     const cols = [W / 2 - 300, W / 2 - 250, W / 2 - 60, W / 2 + 40, W / 2 + 300];
     this.text('#', cols[0], 154, 10, '#888', 'left', 0); this.text('NAME', cols[1], 154, 10, '#888', 'left', 0);
     this.text('SCORE', cols[2] + 40, 154, 10, '#888', 'right', 0); this.text('MONSTER', cols[3], 154, 10, '#888', 'left', 0);
