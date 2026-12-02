@@ -25,7 +25,7 @@ function cleanBoard(arr) {
 }
 
 const Leaderboard = {
-  list: [], offline: false,
+  list: [], offline: false, tooSoon: false,   // tooSoon: score turned away, too soon after the last one
   async fetchList() {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 6000);
@@ -33,7 +33,7 @@ const Leaderboard = {
       const r = await fetch(LEADERBOARD_URL, { cache: 'no-store', signal: ctl.signal });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       this.list = cleanBoard(await lbReadJson(r));
-      this.offline = false;
+      this.offline = false; this.tooSoon = false;
     } catch (e) {
       this.offline = true;   // keep the last known list
     } finally {
@@ -47,9 +47,11 @@ const Leaderboard = {
   },
   // The leaderboard service checks and saves this one entry, then replies with the new top 10.
   async submit(entry) {
+    const before = this.list; this.tooSoon = false;
     this.list = cleanBoard([...this.list, entry]);   // shown right away; replaced by the saved top 10 below
     try {
       const r = await fetch(LEADERBOARD_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) });
+      if (r.status === 429) { this.list = before; this.tooSoon = true; this.offline = false; return false; } // not saved: too soon after the last score
       if (!r.ok) throw new Error('HTTP ' + r.status);
       this.list = cleanBoard(await lbReadJson(r));
       this.offline = false;
