@@ -4,7 +4,7 @@
    Read/written only at Game Over (no fetch on page load).
    ========================================================= */
 
-const LEADERBOARD_URL = 'https://json.extendsclass.com/bin/1cdcae4e74a3';
+const LEADERBOARD_URL = 'https://dhf-leaderboards.dhfm91.workers.dev/v1/skyline-snackers'; // shared leaderboard service (Cloudflare Worker): GET = top 10, POST = submit one score
 const lbReadJson = async r => { const t = await r.text(), i = t.search(/<!doctype|<html/i); return JSON.parse(i < 0 ? t : t.slice(0, i)); }; // the score host sometimes tacks a web page onto its reply; read only the JSON part
 const LEADERBOARD_SIZE = 10;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -14,7 +14,7 @@ function cleanBoard(arr) {
   return arr
     .filter(e => e && typeof e.n === 'string' && Number.isFinite(+e.s))
     .map(e => ({
-      n: e.n.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3).padEnd(3, '-'),
+      n: e.n.toUpperCase().replace(/[^A-Z*]/g, '').slice(0, 3).padEnd(3, '-'), // * = initials masked by the leaderboard service
       s: Math.max(0, Math.floor(+e.s)),
       m: String(e.m || '').slice(0, 16),
       c: String(e.c || '').slice(0, 24),
@@ -45,15 +45,15 @@ const Leaderboard = {
     if (score <= 0) return false;
     return this.list.length < LEADERBOARD_SIZE || score > this.list[this.list.length - 1].s;
   },
-  // Re-fetch just before writing so a near-simultaneous submit isn't clobbered.
+  // The leaderboard service checks and saves this one entry, then replies with the new top 10.
   async submit(entry) {
-    await this.fetchList();
-    const merged = cleanBoard([...this.list, entry]);
-    this.list = merged;
-    if (this.offline) return false;
+    this.list = cleanBoard([...this.list, entry]);   // shown right away; replaced by the saved top 10 below
     try {
-      const r = await fetch(LEADERBOARD_URL, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(merged) });
-      return r.ok;
+      const r = await fetch(LEADERBOARD_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      this.list = cleanBoard(await lbReadJson(r));
+      this.offline = false;
+      return true;
     } catch (e) { this.offline = true; return false; }
   },
 };
