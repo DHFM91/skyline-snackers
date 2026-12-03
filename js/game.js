@@ -104,7 +104,7 @@ const Game = {
     this.goPhase = 'checking'; this.myEntryT = 0;
     Leaderboard.fetchList().then(() => {
       if (this.state !== 'gameover' || this.goPhase !== 'checking') return;
-      if (Leaderboard.qualifies(this.score)) { this.goPhase = 'initials'; this.initials = [0, 0, 0]; this.slot = 0; this.full = false; this.goT = 0; }
+      if (Leaderboard.qualifies(this.score)) { this.goPhase = 'initials'; this.initials = [0, 0, 0]; this.slot = 0; this.full = false; this.flagged = false; this.goT = 0; }
       else this.goPhase = 'final';
     });
   },
@@ -114,17 +114,19 @@ const Game = {
     for (const ch of Input.typed) {
       if (ch === '\b') { if (this.full) this.full = false; else if (this.slot > 0) this.slot--; Sfx.play('select'); continue; }
       const i = LETTERS.indexOf(ch); if (i < 0) continue;
-      this.initials[this.slot] = i; Sfx.play('select');
+      this.initials[this.slot] = i; this.flagged = false; Sfx.play('select');
       if (this.slot < 2) this.slot++; else this.full = true;
     }
     // The arcade dial still works: arrows / stick / gamepad (letter keys excluded so typing can't trigger these).
-    if (Input.hitNav('up'))    { this.initials[this.slot] = (this.initials[this.slot] + 1) % 26; Sfx.play('select'); }
-    if (Input.hitNav('down'))  { this.initials[this.slot] = (this.initials[this.slot] + 25) % 26; Sfx.play('select'); }
+    if (Input.hitNav('up'))    { this.initials[this.slot] = (this.initials[this.slot] + 1) % 26; this.flagged = false; Sfx.play('select'); }
+    if (Input.hitNav('down'))  { this.initials[this.slot] = (this.initials[this.slot] + 25) % 26; this.flagged = false; Sfx.play('select'); }
     if (Input.hitNav('left') && this.slot > 0) { this.slot--; this.full = false; Sfx.play('select'); }
     if (Input.hitNav('right') && this.slot < 2) { this.slot++; this.full = false; Sfx.play('select'); }
     if (this.goT > 0.4 && (Input.hitNav('start') || Input.hitNav('punch') || Input.hitNav('jump'))) {
       Sfx.play('confirm');
       if (this.slot < 2) { this.slot++; return; }
+      if (BLOCKED_INITIALS.has(this.initials.map(i => LETTERS[i]).join('').toUpperCase())) { this.flagged = true; return; } // stay on entry, letters kept
+      this.flagged = false;
       this.goPhase = 'submitting';
       const t = Date.now();
       this.myEntryT = t;
@@ -132,7 +134,11 @@ const Game = {
         n: this.initials.map(i => LETTERS[i]).join(''), s: this.score, m: this.monster.def.name,
         c: (this.tour > 1 ? 'T' + this.tour + ' ' : '') + this.city.name, t,
       };
-      Leaderboard.submit(entry).then(() => { if (this.state === 'gameover') this.goPhase = 'final'; });
+      Leaderboard.submit(entry).then(() => {
+        if (this.state !== 'gameover') return;
+        if (Leaderboard.refused) { this.goPhase = 'initials'; this.slot = 2; this.full = true; this.flagged = true; this.goT = 0; }   // refused as inappropriate: back to entry, letters kept
+        else this.goPhase = 'final';
+      });
     }
   },
   saveHi() { if (this.score > this.hi) { this.hi = this.score; saveHi(this.hi); } },
@@ -638,6 +644,7 @@ const Game = {
         this.text(LETTERS[this.initials[i]], x, 287, 50, on ? '#ffe14d' : '#fff', 'center', 5);
         if (on) { this.text('▲', x, 220, 14, blink ? '#ffe14d' : '#fff', 'center', 2); this.text('▼', x, 328, 14, blink ? '#ffe14d' : '#fff', 'center', 2); }
       }
+      if (this.flagged) this.text('FLAGGED AS POTENTIALLY INAPPROPRIATE', W / 2, 348, 12, '#ff6b5a', 'center', 3);
       this.text(T('TYPE YOUR INITIALS (OR ↑↓ ←→ TO DIAL)   ·   ENTER TO CONFIRM', 'TAP THE LETTERS TO TYPE, OR DIAL WITH THE STICK   ·   PUNCH TO CONFIRM'), W / 2, 372, 11, '#ccc', 'center', 2);
       return;
     }
