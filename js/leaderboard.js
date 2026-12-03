@@ -8,6 +8,9 @@ const LEADERBOARD_URL = 'https://dhf-leaderboards.dhfm91.workers.dev/v1/skyline-
 const lbReadJson = async r => { const t = await r.text(), i = t.search(/<!doctype|<html/i); return JSON.parse(i < 0 ? t : t.slice(0, i)); }; // the score host sometimes tacks a web page onto its reply; read only the JSON part
 const LEADERBOARD_SIZE = 10;
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+// Blocked initials: refused at entry so the player can pick something else. Same list in every game and on the server.
+const BLOCKED_INITIALS = new Set(("ASS AZZ BCH CNT COK CLT CUM DCK DIC DIK DIX FAG FAP FCK FGT FKN FKU FUC FUK FUQ FUX GAY HOE JAP JIZ JZZ " +
+  "KKK KNT KYK KYS NGA NGR NIG NIP NZI PNS POS SEX SHT SUK SUX TIT TTS VAG WOP WTF XXX").split(" "));
 
 function cleanBoard(arr) {
   if (!Array.isArray(arr)) return [];
@@ -26,6 +29,7 @@ function cleanBoard(arr) {
 
 const Leaderboard = {
   list: [], offline: false, tooSoon: false,   // tooSoon: score turned away, too soon after the last one
+  refused: false,                             // refused: the service turned the initials away as inappropriate
   async fetchList() {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 6000);
@@ -47,10 +51,11 @@ const Leaderboard = {
   },
   // The leaderboard service checks and saves this one entry, then replies with the new top 10.
   async submit(entry) {
-    const before = this.list; this.tooSoon = false;
+    const before = this.list; this.tooSoon = false; this.refused = false;
     this.list = cleanBoard([...this.list, entry]);   // shown right away; replaced by the saved top 10 below
     try {
       const r = await fetch(LEADERBOARD_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(entry) });
+      if (r.status === 422) { this.list = before; this.refused = true; this.offline = false; return false; } // initials refused: caller returns to initials entry
       if (r.status === 429) { this.list = before; this.tooSoon = true; this.offline = false; return false; } // not saved: too soon after the last score
       if (!r.ok) throw new Error('HTTP ' + r.status);
       this.list = cleanBoard(await lbReadJson(r));
